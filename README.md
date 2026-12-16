@@ -1,8 +1,8 @@
 # ⚡ PowerPlan — Smart Load-Shedding & Solar Planner
 
-[![Live on Vercel](https://img.shields.io/badge/Live%20on-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://powerplan-two.vercel.app)
+[![Live on Vercel](https://img.shields.io/badge/Live%20on-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://powerplan-dusk.vercel.app)
 
-**🌐 Live Demo: [powerplan-two.vercel.app](https://powerplan-two.vercel.app)**
+**🌐 Live Demo: [powerplan-dusk.vercel.app](https://powerplan-dusk.vercel.app)**
 
 **▶ Run it on your own PC:** download the ZIP, extract it, and double-click **`run.bat`** (Windows)
 or run `bash run.sh` (macOS/Linux). It sets everything up and opens the app in your browser.
@@ -63,7 +63,7 @@ Exact values are in [docs/design-notes-dusk.md](docs/design-notes-dusk.md).
 
 ## Install & run
 
-Don't want to install anything? **Just open the live demo: [powerplan-two.vercel.app](https://powerplan-two.vercel.app)**
+Don't want to install anything? **Just open the live demo: [powerplan-dusk.vercel.app](https://powerplan-dusk.vercel.app)**
 (each visitor gets their own copy of the demo house).
 
 To run it on your own computer you need **Python 3.10+**. Everything works offline: Chart.js, the Outfit and Manrope fonts and the hero art are stored in `static/`.

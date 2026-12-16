@@ -4,7 +4,7 @@
 ==============================================================
 
 NO TIME? Open the live demo in any browser (nothing to install):
-    https://powerplan-two.vercel.app
+    https://powerplan-dusk.vercel.app
 
 
 --------------------------------------------------------------
