@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, title %}
+{% block title %}History{% endblock %}
+{% block content %}
+<div class="page-head reveal reveal-1">
+  <div>
+    <span class="eyebrow">Day by day, a doubly linked list</span>
+    <h1 class="page-title">Power <span class="dim">history</span></h1>
+    <p>Each day knows the day before and after. Searching by date is a binary search on the sorted dates.</p>
+  </div>
+  <form class="search-pill date-search" method="get">
+    <label class="sr-only" for="date">Find a day</label>
+    <input id="date" name="date" type="date" value="{{ search.date if search else '' }}"
+           min="{{ dates[0] if dates else '' }}" max="{{ dates[-1] if dates else '' }}">
+    <button class="btn btn-light btn-sm" type="submit">Find</button>
+  </form>
+</div>
+
+{% if not day %}
+  <div class="card empty reveal">
+    <div class="emblem">{{ icon("history") }}</div><h3>No saved days yet</h3>
+    <p>Generate 7 sample days from your house, or save today's plan.</p>
+    <div class="row">
+      <form action="{{ url_for('history_regenerate') }}" method="post"><button class="btn btn-primary">Generate 7 days</button></form>
+      <form action="{{ url_for('history_save_today') }}" method="post"><button class="btn btn-glass">Save today</button></form>
+    </div>
+  </div>
+{% else %}
+
+<div class="row day-nav reveal reveal-2">
+  <a class="btn btn-glass btn-prev {% if not has_prev %}disabled{% endif %}" href="?move=prev" {% if not has_prev %}aria-disabled="true"{% endif %}>{{ icon("arrow") }} Previous</a>
+  <div class="chain" aria-label="Days in history">
+    {% for d in dates %}
+      <a class="chip {% if d == day.date %}chip-current{% endif %}" href="?date={{ d }}" {% if d == day.date %}aria-current="date"{% endif %}>{{ d[5:] }}</a>
+      {% if not loop.last %}<span class="arrow" aria-hidden="true">⇄</span>{% endif %}
+    {% endfor %}
+  </div>
+  <a class="btn btn-glass {% if not has_next %}disabled{% endif %}" href="?move=next" {% if not has_next %}aria-disabled="true"{% endif %}>Next {{ icon("arrow") }}</a>
+</div>
+
+{% if search and search.found %}
+  <p class="flash info inline reveal">Found {{ search.date }} with binary search: checked index {{ search.checked|join(' → ') }} ({{ search.checked|length }} step{{ '' if search.checked|length == 1 else 's' }} for {{ search.dates|length }} days).</p>
+{% endif %}
+
+<div class="bento">
+  <section class="card day-card {{ 'card-paper' if day.weather == 'sunny' else 'card-teal' }} span-5 row-2 reveal reveal-3">
+    <span class="chip">Day {{ position }} of {{ total }}</span>
+    <div class="weather">{{ icon('sun' if day.weather == 'sunny' else 'cloud') }}</div>
+    <h2>{{ day.date }}</h2>
+    <p>{{ day.weather|capitalize }} · {{ day.cut_hours }} hours of load-shedding</p>
+    <div class="row">
+      {% for c in day.cuts %}<span class="chip">{{ pretty_hour(c[0]) }}–{{ pretty_hour(c[1]) }}</span>{% endfor %}
+    </div>
+    <p class="headline">{{ day.headline }}</p>
+  </section>
+
+  <section class="card span-7 reveal reveal-4">
+    <div class="card-head">{{ title("battery", "Battery that day") }}<span class="muted">shaded = load-shedding</span></div>
+    <div class="chart-box"><canvas id="dayChart" aria-label="Battery percentage for this day"></canvas></div>
+  </section>
+
+  <section class="card span-7 reveal reveal-5">
+    <div class="grid-2">
+      <dl class="kv">
+        <dt class="kv-head">Smart plan</dt>
+        <dt>Essential hours</dt><dd>{{ day.smart.essential_served|round(1) }} / {{ day.essential_wanted }}</dd>
+        <dt>Battery dies</dt><dd>{{ day.smart.battery_death or 'never' }}</dd>
+        <dt>Lowest battery</dt><dd>{{ day.smart.min_battery_percent|round|int }}%</dd>
+        <dt>Bill</dt><dd>{{ format_pkr(day.smart.bill_pkr) }}</dd>
+      </dl>
+      <dl class="kv">
+        <dt class="kv-head">Normal plan</dt>
+        <dt>Essential hours</dt><dd>{{ day.normal.essential_served|round(1) }} / {{ day.essential_wanted }}</dd>
+        <dt>Battery dies</dt><dd {% if day.normal.battery_death %}class="danger-text"{% endif %}>{{ day.normal.battery_death or 'never' }}</dd>
+        <dt>Lowest battery</dt><dd>{{ day.normal.min_battery_percent|round|int }}%</dd>
+        <dt>Bill</dt><dd>{{ format_pkr(day.normal.bill_pkr) }}</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card span-12 reveal reveal-6">
+    <div class="card-head">{{ title("chart", "Essential hours, all days") }}
+      <div class="row">
+        <form action="{{ url_for('history_save_today') }}" method="post"><button class="btn btn-glass btn-sm">Save today's plan</button></form>
+        <form action="{{ url_for('history_regenerate') }}" method="post"><button class="btn btn-glass btn-sm">Re-plan 7 sample days</button></form>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="weekChart" aria-label="Essential hours per day"></canvas></div>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if day %}
+<script src="{{ url_for('static', filename='js/chart.min.js') }}"></script>
+<script>
+  (function () {
+    var day = {{ day|tojson }};
+    var labels = [];
+    for (var h = 0; h < 24; h++) { labels.push((h < 10 ? "0" : "") + h + ":00"); }
+    var cuts = [];
+    day.smart.sources.forEach(function (s, h) { if (s !== "grid") { cuts.push(h); } });
+    PowerPlan.batteryLine("dayChart", labels, [
+      PowerPlan.lineDataset("Smart", day.smart.battery_percent, PowerPlan.COLORS.smartFillTop, PowerPlan.COLORS.smartFillBottom, PowerPlan.COLORS.smart),
+      PowerPlan.lineDataset("Normal", day.normal.battery_percent, "rgba(0,0,0,0)", "rgba(0,0,0,0)", PowerPlan.COLORS.normal, true)
+    ], cuts);
+
+    fetch({{ url_for('api_history')|tojson }}).then(function (r) { return r.json(); }).then(function (d) {
+      PowerPlan.barChart("weekChart", d.dates.map(function (x, i) { return [x.slice(5), d.weather[i]]; }), [
+        PowerPlan.barDataset("Normal", d.normal_essential, PowerPlan.COLORS.normalDeep, PowerPlan.COLORS.normal),
+        PowerPlan.barDataset("Smart", d.smart_essential, "#DCC93A", PowerPlan.COLORS.smart)
+      ]);
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

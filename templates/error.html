@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Error {{ code }}{% endblock %}
+{% block content %}
+<section class="card empty error-card reveal">
+  <div class="emblem">{{ icon("plug") }}</div>
+  <h3>{{ code }} · Power interrupted</h3>
+  <p>{{ message }}</p>
+  <div class="row">
+    <a class="btn btn-primary" href="{{ url_for('landing') }}">Go home</a>
+    <a class="btn btn-glass" href="{{ url_for('dashboard') }}">Dashboard</a>
+  </div>
+</section>
+{% endblock %}

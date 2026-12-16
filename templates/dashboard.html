@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, title %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head reveal reveal-1">
+  <div>
+    <span class="eyebrow">Smart plan for a {{ settings.weather }} day</span>
+    <h1 class="page-title">Today's <span class="dim">power plan</span></h1>
+  </div>
+  <form class="hour-picker" method="get">
+    <label for="hour" class="muted">Show hour</label>
+    <input type="range" id="hour" name="hour" min="0" max="23" value="{{ hour }}" oninput="this.nextElementSibling.textContent = String(this.value).padStart(2,'0') + ':00'" onchange="this.form.submit()">
+    <output>{{ '%02d'|format(hour) }}:00</output>
+    <a class="chip" href="{{ url_for('dashboard') }}">Now</a>
+  </form>
+</div>
+
+<div class="bento">
+  {# ---------- hero battery card ---------- #}
+  <section class="card battery-card span-8 reveal reveal-2">
+    <div class="art" aria-hidden="true" style="background-image: url('{{ url_for('static', filename='img/hero.jpg' if hero_photo else 'img/hero-card.webp') }}');"></div>
+    <div class="hero-battery">
+      <div class="battery" aria-hidden="true" style="--level: {{ slot.battery_percent_start|round|int }}%;">
+        <div class="slot"><div class="fill"></div></div>
+        <div class="bolt"><span><svg><use href="#i-bolt"/></svg></span></div>
+      </div>
+      <div style="min-width:0;">
+        <span class="chip">{{ now_label }}</span>
+        <h2>{{ slot.battery_percent_start|round|int }}%</h2>
+        <p class="status">{{ status_line }}</p>
+        <p class="facts">{{ slot.on|length }} appliance{{ '' if slot.on|length == 1 else 's' }} on · {{ slot.load_w }} W load · {{ slot.solar_w }} W solar
+          {% if slot.budget_w is defined %} · budget {{ slot.budget_w }} W{% endif %}</p>
+        <div class="row">
+          <a class="btn btn-glass btn-sm" href="{{ url_for('compare') }}">Compare with normal {{ icon("arrow") }}</a>
+          {% if plan.battery_death_time %}
+            <span class="chip chip-danger">Battery dies {{ plan.battery_death_pretty }}</span>
+          {% else %}
+            <span class="chip">Battery lasts all day · lowest {{ plan.min_battery_percent|round|int }}%</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {# ---------- quick stats ---------- #}
+  <section class="card span-4 reveal reveal-3">
+    <div class="card-head">{{ title("glance", "Today at a glance") }}</div>
+    <dl class="kv">
+      <dt>Essential hours</dt><dd>{{ plan.essential_served|round(1) }} / {{ plan.essential_wanted }} h</dd>
+      <dt>Grid energy</dt><dd>{{ plan.grid_kwh }} kWh</dd>
+      <dt>Solar used</dt><dd>{{ plan.solar_kwh }} kWh</dd>
+      <dt>Today's bill</dt><dd>{{ format_pkr(plan.bill_pkr) }}</dd>
+      <dt>Month estimate</dt><dd>{{ format_pkr(plan.monthly_bill_pkr) }}</dd>
+      <dt>Next cut</dt><dd>{% if next_cut %}{{ next_cut.pretty }} <span class="muted">({{ next_cut.in_text }})</span>{% else %}none{% endif %}</dd>
+    </dl>
+    {% if compare.essential_gain_hours > 0 %}
+      <p class="chip chip-wrap glance-note">{{ compare.headlines[0] }}</p>
+    {% endif %}
+  </section>
+
+  {# ---------- timeline ---------- #}
+  <section class="card span-12 reveal reveal-3">
+    <div class="card-head">
+      {{ title("clockface", "24-hour power source") }}
+      <div class="legend">
+        <span><i class="src-grid"></i>Grid</span><span><i class="src-solar"></i>Solar</span>
+        <span><i class="src-battery"></i>Battery</span><span><i class="src-off"></i>Off</span>
+      </div>
+    </div>
+    <div class="timeline">
+      {% for h in plan.hours %}
+        <a class="seg src-{{ h.source }} {% if h.hour == hour %}now{% endif %}" href="?hour={{ h.hour }}"
+           title="{{ h.label }} · {{ h.source }} · {{ h.load_w }} W · battery {{ h.battery_percent_end|round|int }}%"
+           aria-label="{{ h.label }}: {{ h.source }}"></a>
+      {% endfor %}
+    </div>
+    <div class="timeline-labels">{% for h in plan.hours %}<span>{{ '%02d'|format(h.hour) }}</span>{% endfor %}</div>
+  </section>
+
+  {# ---------- battery chart ---------- #}
+  <section class="card span-8 reveal reveal-4">
+    <div class="card-head">{{ title("battery", "Battery through the day") }}<span class="muted">shaded = load-shedding</span></div>
+    <div class="chart-box"><canvas id="batteryChart" aria-label="Battery percentage per hour"></canvas></div>
+  </section>
+
+  {# ---------- warnings (event log = singly linked list) ---------- #}
+  <section class="card span-4 reveal reveal-4">
+    <div class="card-head">{{ title("bell", "Warnings & events") }}<span class="muted">{{ plan.events|length }}</span></div>
+    {% if plan.events %}
+      <ul class="event-list">
+        {% for e in plan.events %}
+          <li class="{{ e.level }}"><time>{{ '%02d:%02d'|format(e.hour, e.minute) }}</time><span>{{ e.text }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No warnings today.</p>
+    {% endif %}
+  </section>
+
+  {# ---------- appliance status ---------- #}
+  <section class="card span-8 reveal reveal-5">
+    <div class="card-head">{{ title("plug", "Appliances at %02d:00"|format(hour)) }}
+      <span class="chip">{{ 'Grid hour' if slot.grid_on else 'Load-shedding hour' }}</span></div>
+    {% if appliances %}
+    <div class="table-wrap">
+      <table class="status-table">
+        <thead><tr><th>Appliance</th><th>Priority</th><th>Watts</th><th>Status</th><th>Why</th><th>Ran today</th></tr></thead>
+        <tbody>
+          {% for a in appliances %}
+            <tr>
+              <td><strong>{{ a.icon }} {{ a.name }}</strong> <span class="muted">· {{ a.room }}</span></td>
+              <td><span class="chip prio-{{ a.priority }}">{{ a.priority_name }}</span></td>
+              <td>{{ a.watts }} W</td>
+              <td><span class="state state-{{ a.state }}">{{ {'on': 'On', 'paused': 'Paused', 'off': 'Off', 'idle': 'Idle'}[a.state] }}</span></td>
+              <td class="muted">{{ a.reason }}</td>
+              <td>{{ a.hours_ran|round(1) }} / {{ a.hours_wanted }} h</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <div class="empty"><div class="emblem">{{ icon("plug") }}</div><h3>No appliances yet</h3><p><a href="{{ url_for('house_page') }}">Add some on the House page</a> or load the demo house.</p></div>
+    {% endif %}
+  </section>
+
+  {# ---------- startup queue ---------- #}
+  <section class="card card-sage startup-card span-4 reveal reveal-5">
+    <div class="card-head">{{ title("queue", "Startup order") }}
+      {% if startup %}<span class="chip">{{ pretty_hour(startup.hour) }}</span>{% endif %}</div>
+    {% if startup %}
+      <p>When power returns, appliances leave the queue one by one ({{ startup.order|length }} × 30 s) so there is no surge.</p>
+      <div class="chain">
+        <span class="end">FRONT</span>
+        {% for a in startup.order[:6] %}
+          <span class="box"><span class="e">{{ a.icon }}</span>{{ a.name }}<small>+{{ a.after_seconds }}s</small></span>
+          {% if not loop.last %}<span class="arrow">→</span>{% endif %}
+        {% endfor %}
+        {% if startup.order|length > 6 %}<span class="end">+{{ startup.order|length - 6 }} more</span>{% endif %}
+      </div>
+    {% else %}
+      <p>No power returns today, so there is no startup queue.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/chart.min.js') }}"></script>
+<script>
+  (function () {
+    var labels = {{ plan.hours|map(attribute='label')|list|tojson }};
+    var data = {{ plan.battery_percent|tojson }};
+    var cuts = [];
+    {{ plan.hours|selectattr('grid_on', 'equalto', false)|map(attribute='hour')|list|tojson }}.forEach(function (h) { cuts.push(h); });
+    PowerPlan.batteryLine("batteryChart", labels, [
+      PowerPlan.lineDataset("Smart plan", data, PowerPlan.COLORS.smartFillTop, PowerPlan.COLORS.smartFillBottom, PowerPlan.COLORS.smart)
+    ], cuts);
+  })();
+</script>
+{% endblock %}

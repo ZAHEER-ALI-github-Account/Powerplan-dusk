@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Beat load-shedding{% endblock %}
+{% block body_class %}landing-page{% endblock %}
+{% block content %}
+<section class="landing">
+  <div class="hero-copy">
+    <h1 class="hero-title reveal reveal-1">Power,<br><span class="key">planned.</span></h1>
+    <p class="lead reveal reveal-2">
+      Your cut schedule, battery and appliances in one smart 24-hour plan. The fridge, fans and Wi-Fi
+      stay on, and you get a warning before the battery dies.
+    </p>
+
+    <form class="pill-form reveal reveal-3" action="{{ url_for('quick_start') }}" method="post">
+      <label class="sr-only" for="battery_wh">Battery size in watt-hours</label>
+      <input class="input" id="battery_wh" name="battery_wh" type="number" min="100" max="100000" step="50"
+             placeholder="Battery size" value="{{ settings.battery_wh }}" required>
+      <span class="unit" aria-hidden="true">Wh battery</span>
+      <button class="btn btn-primary" type="submit">Plan my day</button>
+    </form>
+    <p class="tiny reveal reveal-4">
+      <span>{{ house.appliance_count() }} appliances · {{ house.room_names()|length }} rooms loaded</span>
+      <a href="{{ url_for('schedule_page') }}">Edit cut times</a>
+    </p>
+  </div>
+
+  {# The hero picture. Drop a 16:9 photo at static/img/hero.jpg to replace the drawing.
+     A callout's left/top (in % of the picture) is the spot its dot points at. #}
+  <div class="scene {% if hero_photo %}is-photo{% endif %}">
+    <div class="stage art-layer">
+      {% if hero_photo %}
+        <img src="{{ url_for('static', filename='img/hero.jpg') }}" alt="">
+      {% else %}
+        <img src="{{ url_for('static', filename='img/hero.svg') }}" alt="">
+        <img class="scene-flash" src="{{ url_for('static', filename='img/hero-lightning.svg') }}" alt="">
+        <img class="scene-glow" src="{{ url_for('static', filename='img/hero-glow.svg') }}" alt="">
+      {% endif %}
+      <img class="scene-mist" src="{{ url_for('static', filename='img/hero-mist.svg') }}" alt="">
+      <img class="scene-mist two" src="{{ url_for('static', filename='img/hero-mist.svg') }}" alt="">
+    </div>
+    <div class="scrim"></div>
+    <div class="stage">
+      <div class="callout c-cut" style="left: 55.4%; top: 40%; --leader: 108px; --shift: -132px;">
+        <span class="tag">Next cut {{ stats.next_cut_text }}<small>{{ stats.next_cut_note }}</small></span>
+      </div>
+      <div class="callout c-solar" style="left: 73.6%; top: 37%; --leader: 112px; --shift: -40px;">
+        <span class="tag">Solar {{ '%g'|format(settings.solar_panel_w / 1000) }} kW<small>{{ settings.weather|capitalize }} day</small></span>
+      </div>
+      <div class="callout c-battery" style="left: 69.3%; top: 63.6%; --leader: 46px; --shift: -18px;">
+        <span class="tag">Battery {{ stats.battery_now|round|int }}%<small>{{ stats.battery_note }}</small></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero-cards reveal reveal-5">
+    <div class="card hero-card card-teal"><div class="big-number">24h</div><p>Hour-by-hour power plan</p></div>
+    <div class="card hero-card card-sage"><div class="big-number">5</div><p>Priority levels, essentials first</p></div>
+    <div class="card hero-card card-paper"><div class="big-number">{{ stats.longer_text }}</div><p>{{ stats.longer_label }}</p></div>
+    <div class="card hero-card is-glass"><div class="note-title">{{ stats.paused_icon }} {{ stats.paused_text }}</div><p>{{ stats.paused_note }}</p></div>
+  </div>
+</section>
+{% endblock %}

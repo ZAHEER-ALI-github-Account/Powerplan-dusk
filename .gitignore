@@ -1,0 +1,26 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data and secrets
+data/my_house.json
+.env
+.env.*
+
+# Vercel CLI
+.vercel/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+.vercel
+.env*
+
+# Design reference images (other people's work, keep local only)
+/theme/

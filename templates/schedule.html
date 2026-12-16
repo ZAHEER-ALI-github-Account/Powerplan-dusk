@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, title %}
+{% block title %}Schedule{% endblock %}
+{% block content %}
+<div class="page-head reveal reveal-1">
+  <div>
+    <span class="eyebrow">24-hour ring, a circular linked list</span>
+    <h1 class="page-title">Your <span class="dim">load-shedding</span> day</h1>
+    <p>Click any hour on the ring to add or remove a cut. Hour 23 links back to hour 00, just like the list.</p>
+  </div>
+  <div class="row">
+    {% if next_cut %}
+      <span class="chip chip-lg chip-amber chip-dot">Next cut {{ next_cut.pretty }} · in {{ next_cut.in_text }}</span>
+    {% else %}
+      <span class="chip chip-lg">No cuts scheduled</span>
+    {% endif %}
+    <form action="{{ url_for('undo') }}" method="post">
+      <input type="hidden" name="next" value="{{ url_for('schedule_page') }}">
+      <button class="btn btn-glass btn-sm" type="submit" {% if not undo_label %}disabled{% endif %}>
+        {{ icon("undo") }} Undo
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="bento">
+  <section class="card ring-panel span-7 row-2 reveal reveal-2">
+    <div class="clock-wrap">
+      <div class="clock">
+        <svg viewBox="-14 -14 428 428" role="group" aria-label="24-hour schedule ring">
+          <defs>
+            <linearGradient id="g-grid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E2EEEB"/><stop offset="1" stop-color="#AFCBC7"/></linearGradient>
+          </defs>
+          <circle cx="200" cy="200" r="206" fill="none" stroke="rgba(255,255,255,.20)" stroke-width="1"/>
+          <circle cx="200" cy="200" r="112" fill="rgba(9,15,18,.34)" stroke="rgba(255,255,255,.20)"/>
+          {% for s in segments %}
+            <g class="seg {% if s.cut %}cut{% endif %} {% if s.now %}now{% endif %}" data-hour="{{ s.hour }}" tabindex="0" role="button"
+               aria-label="{{ '%02d'|format(s.hour) }}:00 — {{ 'load-shedding' if s.cut else 'grid on' }}. Press to toggle.">
+              <title>{{ '%02d'|format(s.hour) }}:00 · {{ 'CUT' if s.cut else 'grid on' }} (click to toggle)</title>
+              <path d="{{ s.d }}"/>
+            </g>
+            {% if s.hour % 3 == 0 %}
+              <text x="{{ s.nx }}" y="{{ s.ny }}" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="500" fill="#C9D3D3">{{ '%02d'|format(s.hour) }}</text>
+            {% endif %}
+          {% endfor %}
+        </svg>
+      </div>
+      <div class="clock-center">
+        <div>
+          <div class="muted">Now · {{ now_label }}</div>
+          <div class="big-number">{{ cut_count }}h</div>
+          <div class="muted">of cuts today</div>
+        </div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="src-grid"></i> Grid on</span>
+      <span><i class="src-off"></i> Load-shedding</span>
+      <span><i class="now-key"></i> Current hour</span>
+    </div>
+    <noscript><p class="muted" style="margin-top:12px;">Turn on JavaScript to click the ring.</p></noscript>
+  </section>
+
+  <section class="card span-5 reveal reveal-3">
+    <div class="card-head">
+      {{ title("cut", "Cut blocks") }}
+      <form action="{{ url_for('schedule_clear') }}" method="post"><button class="btn btn-glass btn-sm" type="submit" {% if not cut_ranges %}disabled{% endif %}>Clear all</button></form>
+    </div>
+    {% if cut_ranges %}
+      <div class="row">
+        {% for a, b in cut_ranges %}
+          <span class="chip chip-lg">{{ pretty_hour(a) }} → {{ pretty_hour(b) }}</span>
+        {% endfor %}
+      </div>
+      <p class="muted" style="margin-top:12px;">Cut start times are kept in a sorted array, so “when is the next cut?” is a binary search
+        {% if next_cut %}(checked index {{ next_cut.checked|join(' → ') }} of {{ next_cut.starts }}){% endif %}.</p>
+    {% else %}
+      <p class="muted">No load-shedding. Click hours on the ring to add cuts.</p>
+    {% endif %}
+  </section>
+
+  <section class="card span-5 reveal reveal-4">
+    <div class="card-head">{{ title("battery", "Battery, solar & price") }}</div>
+    <form class="form-grid" action="{{ url_for('schedule_settings') }}" method="post">
+      <div class="field"><label for="s-bat">Battery size (Wh)</label><input class="input" id="s-bat" name="battery_wh" type="number" min="100" max="100000" value="{{ settings.battery_wh }}" required></div>
+      <div class="field"><label for="s-start">Battery at midnight (%)</label><input class="input" id="s-start" name="battery_start_percent" type="number" min="0" max="100" step="1" value="{{ settings.battery_start_percent|round|int }}" required></div>
+      <div class="field"><label for="s-inv">Inverter limit (W)</label><input class="input" id="s-inv" name="inverter_max_w" type="number" min="100" max="20000" value="{{ settings.inverter_max_w }}" required></div>
+      <div class="field"><label for="s-sol">Solar panels (W)</label><input class="input" id="s-sol" name="solar_panel_w" type="number" min="0" max="50000" value="{{ settings.solar_panel_w }}" required></div>
+      <div class="field"><label for="s-chg">Grid charging (W)</label><input class="input" id="s-chg" name="grid_charge_rate_w" type="number" min="0" max="10000" value="{{ settings.grid_charge_rate_w }}" required></div>
+      <div class="field"><label for="s-price">Unit price (PKR / kWh)</label><input class="input" id="s-price" name="unit_price_pkr" type="number" min="0" max="1000" step="0.5" value="{{ settings.unit_price_pkr }}" required></div>
+      <div class="field span-2"><label>Weather</label>
+        <div class="row">
+          <label class="chip chip-lg"><input type="radio" name="weather" value="sunny" {% if settings.weather == 'sunny' %}checked{% endif %}> {{ icon("sun") }} Sunny (100%)</label>
+          <label class="chip chip-lg"><input type="radio" name="weather" value="cloudy" {% if settings.weather == 'cloudy' %}checked{% endif %}> {{ icon("cloud") }} Cloudy (40%)</label>
+        </div>
+      </div>
+      <div class="span-2 row">
+        <button class="btn btn-primary" type="submit">Save &amp; re-plan</button>
+        <a class="btn btn-glass" href="{{ url_for('dashboard') }}">View dashboard</a>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  PowerPlan.initClock({{ url_for('schedule_toggle')|tojson }});
+</script>
+{% endblock %}
